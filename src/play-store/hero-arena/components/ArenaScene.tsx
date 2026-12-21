@@ -12,7 +12,7 @@ export default function ArenaScene({ state }: { state: CombatState }) {
   const action = lastAction?.action;
 
   return (
-    <Canvas camera={{ position: [0, 2.4, 6.4], fov: 42 }} dpr={[1, 2]} shadows>
+    <Canvas camera={{ position: [0, 2.4, 6.4], fov: 42 }} dpr={[1, 2]} shadows="percentage">
       <color attach="background" args={["#09090b"]} />
       <ambientLight intensity={0.55} />
       <directionalLight

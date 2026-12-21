@@ -1,7 +1,11 @@
 import { heroArenaMeta } from "./hero-arena/meta";
+import { octagonKingdomsMeta } from "./octagon-kingdoms/meta";
 import type { PlayStoreApp } from "./types";
 
-export const PLAY_STORE_APPS: PlayStoreApp[] = [heroArenaMeta];
+export const PLAY_STORE_APPS: PlayStoreApp[] = [
+  heroArenaMeta,
+  octagonKingdomsMeta,
+];
 
 export function listApps(): PlayStoreApp[] {
   return [...PLAY_STORE_APPS];
