@@ -2,7 +2,13 @@
 
 import { memo, useMemo, type ReactNode } from "react";
 import { TERRAIN_INFO } from "../../data/terrain";
-import { boardPixelSize, cellCenter, hexPoints } from "../../engine/hex";
+import {
+  boardPixelSize,
+  cellCenter,
+  hexNeighborDeltas,
+  hexPoints,
+  hexVertices,
+} from "../../engine/hex";
 import type { CityDef, Coord, MapDef } from "../../engine/types";
 
 export interface MapSurfaceProps {
@@ -14,70 +20,253 @@ export interface MapSurfaceProps {
   path?: Coord[] | null;
   showCities?: boolean;
   responsive?: boolean;
+  territoryControl?: Array<string | null>;
+  factionColors?: Record<string, string>;
 }
 
 function pointsString(list: Coord[]): string {
   return list
-    .map((p) => `${cellCenter(p.x, p.y).x.toFixed(1)},${cellCenter(p.x, p.y).y.toFixed(1)}`)
+    .map((p) => {
+      const c = cellCenter(p.x, p.y);
+      return `${c.x.toFixed(1)},${c.y.toFixed(1)}`;
+    })
     .join(" ");
-}
-
-function cellCenterString(x: number, y: number): string {
-  const c = cellCenter(x, y);
-  return `${c.x.toFixed(1)} ${c.y.toFixed(1)}`;
 }
 
 function CityStructure({ city }: { city: CityDef }) {
   const c = cellCenter(city.x, city.y);
+  const tier = city.tier ?? "small";
+  const outline = "#3b2a17";
+  const stone = "#d9cfb8";
+  const stoneDark = "#b7a98b";
+  const plaster = "#e9dcbf";
+  const roof = "#8d3a2a";
+  const gold = "#e0b04c";
+
+  if (tier === "small") {
+    return (
+      <g transform={`translate(${c.x} ${c.y + 10})`} aria-hidden="true">
+        <ellipse cx="0" cy="12" rx="17" ry="5" fill="rgba(0,0,0,0.25)" />
+        <rect
+          x="-14"
+          y="-2"
+          width="9"
+          height="16"
+          fill={stoneDark}
+          stroke={outline}
+          strokeWidth="1"
+        />
+        <path
+          d="M-15 -2 L-9.5 -9 L-4 -2 Z"
+          fill={roof}
+          stroke={outline}
+          strokeWidth="1"
+        />
+        <rect
+          x="-4"
+          y="4"
+          width="15"
+          height="10"
+          fill={plaster}
+          stroke={outline}
+          strokeWidth="1"
+        />
+        <path
+          d="M-6 4 L3.5 -3 L13 4 Z"
+          fill={roof}
+          stroke={outline}
+          strokeWidth="1"
+        />
+        <rect x="1" y="8" width="4" height="6" fill="#4a321d" />
+        <rect x="8" y="7" width="3" height="3" fill="#6a4a2a" />
+        <path d="M-16 14 H14" stroke="#6a4a2a" strokeWidth="1.4" />
+      </g>
+    );
+  }
+
+  if (tier === "large") {
+    return (
+      <g transform={`translate(${c.x} ${c.y + 14})`} aria-hidden="true">
+        <ellipse cx="0" cy="12" rx="24" ry="7" fill="rgba(0,0,0,0.28)" />
+        <rect
+          x="-21"
+          y="0"
+          width="42"
+          height="14"
+          fill={stone}
+          stroke={outline}
+          strokeWidth="1.2"
+        />
+        <path
+          d="M-21 0 h4 v-4 h4 v4 h4 v-4 h4 v4 h4 v-4 h4 v4 h4 v-4 h4 v4 h4 v-4 h4 v4 h4 v14 h-42 Z"
+          fill={stone}
+          stroke={outline}
+          strokeWidth="1"
+        />
+        <rect
+          x="-24"
+          y="-8"
+          width="9"
+          height="22"
+          fill={stoneDark}
+          stroke={outline}
+          strokeWidth="1.2"
+        />
+        <path
+          d="M-25 -8 L-19.5 -16 L-14 -8 Z"
+          fill={roof}
+          stroke={outline}
+          strokeWidth="1"
+        />
+        <rect
+          x="15"
+          y="-8"
+          width="9"
+          height="22"
+          fill={stoneDark}
+          stroke={outline}
+          strokeWidth="1.2"
+        />
+        <path
+          d="M14 -8 L19.5 -16 L25 -8 Z"
+          fill={roof}
+          stroke={outline}
+          strokeWidth="1"
+        />
+        <rect
+          x="-8"
+          y="-7"
+          width="16"
+          height="21"
+          fill={stoneDark}
+          stroke={outline}
+          strokeWidth="1.2"
+        />
+        <path
+          d="M-10 -7 L0 -15 L10 -7 Z"
+          fill={roof}
+          stroke={outline}
+          strokeWidth="1"
+        />
+        <path d="M-5 14 v-7 a5 5 0 0 1 10 0 v7 Z" fill="#3b2a19" />
+        <rect x="-5" y="-2" width="3" height="4" fill="#6b4c2a" />
+        <rect x="2" y="-2" width="3" height="4" fill="#6b4c2a" />
+        <path d="M0 -21 V-14 M0 -21 L8 -19 L0 -16" stroke={gold} strokeWidth="1.2" fill={gold} />
+      </g>
+    );
+  }
+
   return (
-    <g transform={`translate(${(c.x - c.x).toFixed(1)} 0)`} aria-hidden="true">
+    <g transform={`translate(${c.x} ${c.y + 16})`} aria-hidden="true">
+      <ellipse cx="0" cy="12" rx="28" ry="8" fill="rgba(0,0,0,0.3)" />
       <rect
-        x={c.x - 15}
-        y={c.y + 2}
-        width="30"
-        height="17"
-        rx="1"
-        fill="#d9cfb8"
-        stroke="#4b3a24"
-        strokeWidth="1.2"
-      />
-      <rect
-        x={c.x - 19}
-        y={c.y - 5}
-        width="8"
-        height="24"
-        rx="1"
-        fill="#cfc3a8"
-        stroke="#4b3a24"
-        strokeWidth="1.2"
-      />
-      <rect
-        x={c.x + 11}
-        y={c.y - 5}
-        width="8"
-        height="24"
-        rx="1"
-        fill="#cfc3a8"
-        stroke="#4b3a24"
-        strokeWidth="1.2"
+        x="-25"
+        y="2"
+        width="50"
+        height="13"
+        fill={stone}
+        stroke={outline}
+        strokeWidth="1.3"
       />
       <path
-        d={`M${c.x - 19} ${c.y - 5} v-4 h3 v2 h2 v-2 h3 v4 Z M${c.x + 11} ${c.y - 5} v-4 h3 v2 h2 v-2 h3 v4 Z`}
-        fill="#cfc3a8"
-        stroke="#4b3a24"
+        d="M-25 2 h4 v-4 h4 v4 h4 v-4 h4 v4 h6 v-4 h4 v4 h6 v-4 h4 v4 h4 v-4 h4 v4 h4 v-4 h4 v4 h4 v-4 h4 v4 h4 v13 h-50 Z"
+        fill={stone}
+        stroke={outline}
         strokeWidth="1"
       />
+      <rect
+        x="-29"
+        y="-10"
+        width="10"
+        height="25"
+        fill={stoneDark}
+        stroke={outline}
+        strokeWidth="1.2"
+      />
       <path
-        d={`M${c.x - 5} ${c.y + 19} v-9 a5 5 0 0 1 10 0 v9 Z`}
-        fill="#3b2b1b"
+        d="M-30 -10 L-24 -20 L-18 -10 Z"
+        fill="#7a2f22"
+        stroke={outline}
+        strokeWidth="1"
       />
       <rect
-        x={c.x - 4}
-        y={c.y + 3}
-        width="8"
-        height="7"
-        fill="#9a8a6d"
-        stroke="#4b3a24"
+        x="19"
+        y="-10"
+        width="10"
+        height="25"
+        fill={stoneDark}
+        stroke={outline}
+        strokeWidth="1.2"
+      />
+      <path
+        d="M18 -10 L24 -20 L30 -10 Z"
+        fill="#7a2f22"
+        stroke={outline}
+        strokeWidth="1"
+      />
+      <rect
+        x="-13"
+        y="-8"
+        width="9"
+        height="21"
+        fill={stoneDark}
+        stroke={outline}
+        strokeWidth="1.1"
+      />
+      <path d="M-14 -8 L-8.5 -16 L-3 -8 Z" fill={roof} />
+      <rect
+        x="4"
+        y="-8"
+        width="9"
+        height="21"
+        fill={stoneDark}
+        stroke={outline}
+        strokeWidth="1.1"
+      />
+      <path d="M3 -8 L8.5 -16 L14 -8 Z" fill={roof} />
+      <rect
+        x="-9"
+        y="-16"
+        width="18"
+        height="30"
+        fill="#e2d8c1"
+        stroke={outline}
+        strokeWidth="1.3"
+      />
+      <path
+        d="M-11 -16 L0 -29 L11 -16 Z"
+        fill="#7a2f22"
+        stroke={outline}
+        strokeWidth="1.1"
+      />
+      <path
+        d="M-4 -29 L0 -36 L4 -29 Z"
+        fill={gold}
+        stroke={outline}
+        strokeWidth="0.8"
+      />
+      <path d="M-9 -11 H9" stroke={gold} strokeWidth="2.2" />
+      <path d="M-7 15 v-8 a7 7 0 0 1 14 0 v8 Z" fill="#332314" />
+      <path
+        d="M-7 15 v-8 a7 7 0 0 1 14 0 v8"
+        fill="none"
+        stroke={gold}
+        strokeWidth="1"
+      />
+      <rect x="-5" y="-7" width="3" height="5" fill="#6b4c2a" />
+      <rect x="2" y="-7" width="3" height="5" fill="#6b4c2a" />
+      <rect x="-5" y="0" width="3" height="4" fill="#6b4c2a" />
+      <rect x="2" y="0" width="3" height="4" fill="#6b4c2a" />
+      <path
+        d="M-24 -20 V-27 M-24 -27 L-17 -25 L-24 -22"
+        fill={gold}
+        stroke={outline}
+        strokeWidth="0.8"
+      />
+      <path
+        d="M24 -20 V-27 M24 -27 L17 -25 L24 -22"
+        fill={gold}
+        stroke={outline}
         strokeWidth="0.8"
       />
     </g>
@@ -110,7 +299,7 @@ const StaticTerrain = memo(function StaticTerrain({
       if (terrain === "road") {
         detail = (
           <path
-            d={`M${c.x - 25} ${c.y} H${c.x + 25} M${c.x} ${c.y - 25} V${c.y + 25}`}
+            d={`M${c.x - 22} ${c.y} H${c.x + 22} M${c.x} ${c.y - 24} V${c.y + 24}`}
             stroke="#a68c5c"
             strokeWidth="6"
             strokeLinecap="round"
@@ -142,24 +331,24 @@ const StaticTerrain = memo(function StaticTerrain({
         detail = (
           <>
             <path
-              d={`M${c.x - 28} ${c.y + 24} L${c.x - 10} ${c.y - 18} L${c.x + 3} ${c.y + 8} L${c.x + 15} ${c.y - 7} L${c.x + 29} ${c.y + 24} Z`}
+              d={`M${c.x - 24} ${c.y + 22} L${c.x - 8} ${c.y - 16} L${c.x + 3} ${c.y + 8} L${c.x + 13} ${c.y - 6} L${c.x + 25} ${c.y + 22} Z`}
               fill="#7e7770"
               stroke="#332d28"
               strokeWidth="1.5"
               strokeLinejoin="round"
             />
             <path
-              d={`M${c.x - 16} ${c.y - 7} L${c.x - 10} ${c.y - 18} L${c.x - 4} ${c.y - 7} L${c.x - 8} ${c.y - 10} L${c.x - 11} ${c.y - 5} Z`}
+              d={`M${c.x - 14} ${c.y - 6} L${c.x - 8} ${c.y - 16} L${c.x - 2} ${c.y - 6} L${c.x - 6} ${c.y - 9} L${c.x - 9} ${c.y - 4} Z`}
               fill="#e3ddd3"
               opacity="0.85"
             />
             <path
-              d={`M${c.x + 10} ${c.y} L${c.x + 15} ${c.y - 7} L${c.x + 20} ${c.y} L${c.x + 16} ${c.y - 2} Z`}
+              d={`M${c.x + 9} ${c.y + 1} L${c.x + 13} ${c.y - 6} L${c.x + 18} ${c.y + 1} L${c.x + 14} ${c.y - 1} Z`}
               fill="#e3ddd3"
               opacity="0.75"
             />
             <path
-              d={`M${c.x - 12} ${c.y + 4} L${c.x - 4} ${c.y + 18}`}
+              d={`M${c.x - 10} ${c.y + 5} L${c.x - 3} ${c.y + 17}`}
               stroke="#4a433c"
               strokeWidth="1.2"
               opacity="0.7"
@@ -183,8 +372,8 @@ const StaticTerrain = memo(function StaticTerrain({
           />
           {detail}
           <text
-            x={cellCenterString(x, y).split(" ")[0]}
-            y={cellCenterString(x, y).split(" ")[1]}
+            x={c.x}
+            y={c.y}
             textAnchor="middle"
             dominantBaseline="central"
             fontSize="7"
@@ -228,7 +417,13 @@ const StaticTerrain = memo(function StaticTerrain({
           <stop offset="100%" stopColor="#000" stopOpacity="0.42" />
         </radialGradient>
       </defs>
-      <rect x="0" y="0" width={boardWidth} height={boardHeight} fill="url(#ok-board-wood)" />
+      <rect
+        x="0"
+        y="0"
+        width={boardWidth}
+        height={boardHeight}
+        fill="url(#ok-board-wood)"
+      />
       <rect
         x="0"
         y="0"
@@ -294,6 +489,8 @@ export default function MapSurface({
   path = null,
   showCities = true,
   responsive = false,
+  territoryControl,
+  factionColors,
 }: MapSurfaceProps) {
   const { width: viewWidth, height: viewHeight } = boardPixelSize(
     map.width,
@@ -303,6 +500,62 @@ export default function MapSurface({
     if (!path || path.length < 2) return null;
     return pointsString(path);
   }, [path]);
+
+  const territory = useMemo(() => {
+    if (!territoryControl || !factionColors) {
+      return { fills: [] as ReactNode[], borders: [] as Array<{ key: string; x1: number; y1: number; x2: number; y2: number; color: string }> };
+    }
+    const width = map.width;
+    const height = map.height;
+    const fills: ReactNode[] = [];
+    const borders: Array<{
+      key: string;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      color: string;
+    }> = [];
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const idx = y * width + x;
+        const controller = territoryControl[idx] ?? null;
+        if (!controller) continue;
+        const color = factionColors[controller];
+        if (!color) continue;
+        fills.push(
+          <polygon
+            key={`terr-fill-${x},${y}`}
+            points={hexPoints(x, y)}
+            fill={color}
+            opacity="0.09"
+          />,
+        );
+        const vertices = hexVertices(x, y);
+        const deltas = hexNeighborDeltas(y);
+        for (let side = 0; side < deltas.length; side += 1) {
+          const nx = x + deltas[side].x;
+          const ny = y + deltas[side].y;
+          const neighborController =
+            nx >= 0 && ny >= 0 && nx < width && ny < height
+              ? (territoryControl[ny * width + nx] ?? null)
+              : null;
+          if (neighborController === controller) continue;
+          const a = vertices[side];
+          const b = vertices[(side + 1) % 6];
+          borders.push({
+            key: `${x},${y},${side}`,
+            x1: a.x,
+            y1: a.y,
+            x2: b.x,
+            y2: b.y,
+            color,
+          });
+        }
+      }
+    }
+    return { fills, borders };
+  }, [map.width, map.height, territoryControl, factionColors]);
 
   return (
     <svg
@@ -315,6 +568,7 @@ export default function MapSurface({
       style={{ pointerEvents: "none" }}
     >
       <StaticTerrain map={map} showCities={showCities} />
+      {territory.fills}
       {reachableTiles.map((tile) => (
         <polygon
           key={`reach-${tile.x},${tile.y}`}
@@ -333,6 +587,33 @@ export default function MapSurface({
           strokeWidth="2.2"
         />
       ))}
+      {territory.borders.length > 0 ? (
+        <>
+          <g stroke="rgba(8,5,3,0.8)" strokeWidth="6.5" strokeLinecap="round">
+            {territory.borders.map((line) => (
+              <line
+                key={`terr-outline-${line.key}`}
+                x1={line.x1}
+                y1={line.y1}
+                x2={line.x2}
+                y2={line.y2}
+              />
+            ))}
+          </g>
+          <g strokeWidth="3.8" strokeLinecap="round">
+            {territory.borders.map((line) => (
+              <line
+                key={`terr-border-${line.key}`}
+                x1={line.x1}
+                y1={line.y1}
+                x2={line.x2}
+                y2={line.y2}
+                stroke={line.color}
+              />
+            ))}
+          </g>
+        </>
+      ) : null}
       {pathPoints ? (
         <polyline
           points={pathPoints}

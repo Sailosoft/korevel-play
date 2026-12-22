@@ -63,6 +63,13 @@ describe("state codec", () => {
     expect(validateGameState({ ...state, setup: null }).ok).toBe(false);
     expect(validateGameState(null).ok).toBe(false);
     expect(deserializeGameState("{not json").ok).toBe(false);
+    const badTier = validateGameState({
+      ...state,
+      cities: state.cities.map((city, index) =>
+        index === 0 ? { ...city, tier: "mega" } : city,
+      ),
+    });
+    expect(badTier.ok).toBe(false);
   });
 });
 

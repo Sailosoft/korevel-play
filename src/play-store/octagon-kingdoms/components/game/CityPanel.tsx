@@ -7,6 +7,7 @@ import {
   getLegalRecruitOptions,
 } from "../../engine/rules";
 import { getTeamName } from "../../engine/rules";
+import { getCityTierInfo } from "../../data/cities";
 import { unitTraitLabels } from "../../data/units";
 import type { GameState } from "../../engine/types";
 import UnitModel from "../board/UnitModel";
@@ -50,6 +51,7 @@ export default function CityPanel({
 
   if (!city || !summary) return null;
 
+  const tierInfo = getCityTierInfo(summary.tier);
   const options = getLegalRecruitOptions(state, cityId);
   const parseAmount = () => Number.parseInt(amountInput, 10);
   const currentAmount = parseAmount();
@@ -99,6 +101,16 @@ export default function CityPanel({
           <p className="text-[11px]" style={{ color: owner?.accent ?? "#b7a586" }}>
             {owner ? `${owner.name} · ${getTeamName(state, state.factions[owner.id]?.teamId ?? null)}` : "Neutral stronghold"}
           </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <span
+              className="ok-chip"
+              style={{ borderColor: tierInfo.accent, color: tierInfo.accent }}
+            >
+              {tierInfo.label}
+            </span>
+            <span className="ok-chip">Defense +{tierInfo.defenseBonus}</span>
+            <span className="ok-chip">Income ×{tierInfo.incomeMultiplier}</span>
+          </div>
         </div>
         {city.priorityFactionId ? (
           <span
@@ -109,6 +121,13 @@ export default function CityPanel({
           </span>
         ) : null}
       </div>
+      <p className="mt-2 rounded border border-[var(--ok-border)] bg-black/20 p-2 text-[10px] leading-4 text-[var(--ok-text-dim)]">
+        {tierInfo.description} Defenders in this city gain{" "}
+        <strong className="text-[var(--ok-text)]">
+          +{tierInfo.defenseBonus} defense
+        </strong>{" "}
+        and the city projects {tierInfo.influenceRadius} hex radius of territory.
+      </p>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
         <div className="rounded border border-[var(--ok-border)] bg-black/25 p-2">

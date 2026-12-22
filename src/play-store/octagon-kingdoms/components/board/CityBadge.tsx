@@ -1,5 +1,6 @@
 "use client";
 
+import { getCityTierInfo } from "../../data/cities";
 import { cellCenter } from "../../engine/hex";
 import type { CityState, FactionDef } from "../../engine/types";
 import { CoinIcon, CrownIcon, Emblem, HammerIcon, ShieldIcon } from "../ui/icons";
@@ -23,7 +24,9 @@ export default function CityBadge({
   const ownerName = owner?.name ?? "Neutral";
   const color = owner?.color ?? "#6d6458";
   const accent = owner?.accent ?? "#d6cdbb";
-  const label = `${city.name}, ${ownerName}. Treasury ${city.treasury} gold, income +${city.income}. Production ${
+  const tier = getCityTierInfo(city.tier ?? "small");
+  const isCapital = tier.id === "capital";
+  const label = `${city.name}, ${tier.label}, ${ownerName}. Treasury ${city.treasury} gold, income +${city.income} (×${tier.incomeMultiplier} economy), defenders +${tier.defenseBonus} defense. Production ${
     city.productionUsed ? "spent" : "available"
   }. ${garrisonLife !== null ? `Garrison life ${garrisonLife}.` : "No garrison."}${
     city.priorityFactionId ? " Priority capital." : ""
@@ -65,8 +68,11 @@ export default function CityBadge({
             {city.treasury}
           </span>
           <span className="text-[8px] text-[var(--ok-text-dim)]">+{city.income}</span>
-          {city.priorityFactionId ? (
-            <span className="ml-auto" title="Priority capital">
+          {city.priorityFactionId || isCapital ? (
+            <span
+              className="ml-auto"
+              title={city.priorityFactionId ? "Priority capital" : "Main Capital"}
+            >
               <CrownIcon size={10} />
             </span>
           ) : null}
@@ -83,6 +89,11 @@ export default function CityBadge({
               </span>
             </span>
           ) : null}
+          <span
+            className="inline-block h-1.5 w-1.5 flex-none rounded-full border border-black/40"
+            style={{ backgroundColor: tier.accent }}
+            title={tier.label}
+          />
           <span
             className="min-w-0 flex-1 truncate text-[7px]"
             style={{ color: owner ? accent : "#a89d8a" }}

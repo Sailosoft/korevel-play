@@ -1,4 +1,5 @@
 import { attackProbabilities, computeAttackMultipliers } from "./combat";
+import { getCityTierInfo } from "../data/cities";
 import { getCaravanRoute, getReachableTiles } from "./rules";
 import {
   areFriendly,
@@ -7,6 +8,7 @@ import {
   getSurroundBonus,
   terrainAtCell,
   terrainDistanceField,
+  terrainPathCost,
   unitAt,
   unitById,
 } from "./movement";
@@ -64,7 +66,7 @@ function unitPriorityScore(def: UnitDef): number {
 }
 
 function defenderPriorityScore(def: UnitDef): number {
-  return def.def * 2 + def.atk + def.life * 1.25;
+  return def.def * 3 + def.life * 1.2 + def.atk * 0.4;
 }
 
 function buildCityFields(state: GameState): CityFields {
@@ -153,6 +155,10 @@ function evaluateAttackScore(
   if (distance > attackerDef.range) return null;
   const fromTerrain = terrainAtCell(state, from.x, from.y);
   const targetTerrain = terrainAtCell(state, target.x, target.y);
+  const targetCity = cityAt(state, target.x, target.y);
+  const targetTierInfo = targetCity
+    ? getCityTierInfo(targetCity.tier)
+    : null;
   const surroundBonus = target.isCaravan
     ? 0
     : getSurroundBonus(
@@ -175,7 +181,9 @@ function evaluateAttackScore(
     {
       def: target.defense,
       onHighland: targetTerrain === "highland",
-      onCity: Boolean(cityAt(state, target.x, target.y)),
+      onCity: Boolean(targetCity),
+      cityDefenseBonus: targetTierInfo?.defenseBonus ?? 0,
+      cityLabel: targetTierInfo?.label.toLowerCase(),
     },
   );
   const probabilities = attackProbabilities(
@@ -265,6 +273,130 @@ function isCityThreatened(
   return false;
 }
 
+interface CityDangerInfo {
+  threatened: boolean;
+  nearestCost: number;
+}
+
+/**
+ * A city is in capture danger when an enemy combat unit is close enough to
+ * reach it on its next turn (or is hovering within two hexes).
+ */
+function getCityDanger(
+  state: GameState,
+  factionId: string,
+  city: CityState,
+): CityDangerInfo {
+  let nearestCost = Infinity;
+  for (const unit of state.units) {
+    if (!isEnemyFaction(state, factionId, unit.factionId)) continue;
+    const def = state.setup.units[unit.defId];
+    const speed = def?.speed ?? 4;
+    const pathCost = terrainPathCost(
+      state.setup.map,
+      { x: unit.x, y: unit.y },
+      { x: city.x, y: city.y },
+    );
+    const distance = hexDistance(unit, city);
+    const withinStrikeRange = Number.isFinite(pathCost) && pathCost <= speed + 2;
+    if (withinStrikeRange || distance <= 2) {
+      const effective = Number.isFinite(pathCost) ? pathCost : distance * 2;
+      nearestCost = Math.min(nearestCost, effective);
+    }
+  }
+  return {
+    threatened: nearestCost < Infinity,
+    nearestCost,
+  };
+}
+
+/** Highest-defense roster unit the city can buy right now. */
+function bestAffordableDefender(
+  state: GameState,
+  factionId: string,
+  treasury: number,
+): UnitDef | null {
+  const faction = state.setup.factions[factionId];
+  if (!faction) return null;
+  let best: UnitDef | null = null;
+  let bestScore = -Infinity;
+  for (const unitId of faction.roster) {
+    const def = state.setup.units[unitId];
+    if (!def || def.cost > treasury) continue;
+    const score = defenderPriorityScore(def);
+    if (score > bestScore + 1e-9) {
+      best = def;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/**
+ * Top priority: if an undefended city can be captured by a nearby enemy, buy
+ * the highest-defense affordable unit for it before any other action.
+ */
+function chooseEmergencyDefenderRecruit(
+  state: GameState,
+  factionId: string,
+  ownCities: CityState[],
+): GameCommand | null {
+  const endangered = ownCities
+    .filter((city) => !unitAt(state, city.x, city.y))
+    .map((city) => ({
+      city,
+      danger: getCityDanger(state, factionId, city),
+    }))
+    .filter((entry) => entry.danger.threatened)
+    .sort((a, b) => {
+      if (Math.abs(a.danger.nearestCost - b.danger.nearestCost) > 1e-9) {
+        return a.danger.nearestCost - b.danger.nearestCost;
+      }
+      return a.city.id < b.city.id ? -1 : a.city.id > b.city.id ? 1 : 0;
+    });
+  for (const entry of endangered) {
+    if (entry.city.productionUsed) continue;
+    const defender = bestAffordableDefender(
+      state,
+      factionId,
+      entry.city.treasury,
+    );
+    if (defender) {
+      return {
+        type: "recruit",
+        factionId,
+        cityId: entry.city.id,
+        unitDefId: defender.id,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Keep a garrison on a threatened city when the city cannot immediately buy a
+ * replacement; otherwise the unit can leave and the emergency recruit fills it.
+ */
+function shouldHoldGarrison(
+  state: GameState,
+  factionId: string,
+  unit: UnitState,
+  city: CityState,
+): boolean {
+  if (city.ownerFactionId !== factionId) return false;
+  const occupant = unitAt(state, city.x, city.y);
+  if (!occupant || occupant.id !== unit.id) return false;
+  const danger = getCityDanger(state, factionId, city);
+  if (!danger.threatened) return false;
+  if (
+    !city.productionUsed &&
+    bestAffordableDefender(state, factionId, city.treasury)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function getCapitalDefense(
   state: GameState,
   factionId: string,
@@ -349,7 +481,12 @@ function chooseObjective(
     if (friendly) {
       if (city.ownerFactionId === factionId) {
         const threat = enemyThreatNearTile(state, factionId, city, 4);
-        if (threat > 0) {
+        const undefended = !unitAt(state, city.x, city.y);
+        const inCaptureDanger =
+          undefended && getCityDanger(state, factionId, city).threatened;
+        if (inCaptureDanger) {
+          consider(city, 80 + threat * 2);
+        } else if (threat > 0) {
           consider(city, 10 + threat * 1.2);
         }
       }
@@ -506,11 +643,10 @@ function chooseRecruitCommand(
   if (unitAt(state, city.x, city.y)) return null;
   const threatened = isCityThreatened(state, factionId, city, fields);
   if (threatened) {
-    const defender = chooseRosterUnit(
+    const defender = bestAffordableDefender(
       state,
       factionId,
-      (def) => def.cost <= city.treasury,
-      defenderPriorityScore,
+      city.treasury,
     );
     if (defender) {
       return {
@@ -628,6 +764,15 @@ export function nextAiCommand(
   const targets = collectTargets(state, factionId);
   const { fields } = buildCityFields(state);
 
+  // 0. Emergency defense phase: buy a high-defense defender for any
+  // undefended city that a nearby enemy could capture.
+  const emergencyDefender = chooseEmergencyDefenderRecruit(
+    state,
+    factionId,
+    ownCities,
+  );
+  if (emergencyDefender) return emergencyDefender;
+
   // 1. Attack phase: take the best profitable attack available now.
   let bestAttack: {
     command: GameCommand;
@@ -671,6 +816,13 @@ export function nextAiCommand(
     if (unit.hasActed || unit.hasMoved) continue;
     const def = state.setup.units[unit.defId];
     if (!def) continue;
+    const ownCityHere = cityAt(state, unit.x, unit.y);
+    if (
+      ownCityHere &&
+      shouldHoldGarrison(state, factionId, unit, ownCityHere)
+    ) {
+      continue;
+    }
     const reachable = getReachableTiles(state, unit.id);
     if (reachable.length === 0) continue;
 

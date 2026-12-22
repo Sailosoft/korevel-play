@@ -2,6 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { PRESET_MAPS, cloneMap } from "../../data/maps";
+import {
+  CITY_TIER_INFO,
+  CITY_TIERS,
+  effectiveCityIncome,
+  effectiveCityTreasury,
+} from "../../data/cities";
 import { TERRAIN_INFO, TERRAIN_TYPES } from "../../data/terrain";
 import { generateRandomMap, validateMap } from "../../engine/maps";
 import {
@@ -12,6 +18,7 @@ import {
 } from "../../engine/hex";
 import type {
   CityDef,
+  CityTier,
   MapDef,
   TerrainType,
 } from "../../engine/types";
@@ -46,7 +53,10 @@ function recordToMap(record: CustomMapRecord): MapDef {
     width: record.width,
     height: record.height,
     terrain: [...record.terrain],
-    cities: record.cities.map((city) => ({ ...city })),
+    cities: record.cities.map((city) => ({
+      ...city,
+      tier: city.tier ?? "small",
+    })),
     isCustom: true,
   };
 }
@@ -62,8 +72,24 @@ function newBlankMap(): MapDef {
     height,
     terrain: new Array<TerrainType>(width * height).fill("plain"),
     cities: [
-      { id: "city-1", name: "City 1", x: 1, y: 1, income: 10, treasury: 20 },
-      { id: "city-2", name: "City 2", x: 8, y: 6, income: 10, treasury: 20 },
+      {
+        id: "city-1",
+        name: "Capital 1",
+        x: 1,
+        y: 1,
+        tier: "capital",
+        income: 10,
+        treasury: 20,
+      },
+      {
+        id: "city-2",
+        name: "Capital 2",
+        x: 8,
+        y: 6,
+        tier: "capital",
+        income: 10,
+        treasury: 20,
+      },
     ],
     isCustom: true,
   };
@@ -76,6 +102,7 @@ export default function MapEditor() {
   const [redoStack, setRedoStack] = useState<MapDef[]>([]);
   const [tool, setTool] = useState<EditorTool>("terrain");
   const [brush, setBrush] = useState<TerrainType>("plain");
+  const [cityTierBrush, setCityTierBrush] = useState<CityTier>("small");
   const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
   const [hoverTile, setHoverTile] = useState<{ x: number; y: number } | null>(
     null,
@@ -209,6 +236,7 @@ export default function MapEditor() {
       name: `City ${nameIndex}`,
       x,
       y,
+      tier: cityTierBrush,
       income: 10,
       treasury: 20,
     };
@@ -566,10 +594,34 @@ export default function MapEditor() {
                     ))}
                   </>
                 ) : (
-                  <span className="text-[10px] text-[var(--ok-text-dim)]">
-                    Click an empty passable tile to place a city, or click a city
-                    to select it.
-                  </span>
+                  <>
+                    <span className="ok-label mb-0 ml-2">Place as:</span>
+                    {CITY_TIERS.map((tier) => {
+                      const info = CITY_TIER_INFO[tier];
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          aria-pressed={cityTierBrush === tier}
+                          onClick={() => setCityTierBrush(tier)}
+                          className={cx(
+                            "ok-btn px-2 py-1 text-[10px]",
+                            cityTierBrush === tier && "ok-btn-primary",
+                          )}
+                        >
+                          <span
+                            className="inline-block h-3 w-3 rounded-sm border border-black/40"
+                            style={{ backgroundColor: info.accent }}
+                          />
+                          {info.label}
+                        </button>
+                      );
+                    })}
+                    <span className="text-[10px] text-[var(--ok-text-dim)]">
+                      Click a passable tile to place a city, or click a city to
+                      select it.
+                    </span>
+                  </>
                 )}
               </div>
               {tool === "terrain" ? (
@@ -641,7 +693,7 @@ export default function MapEditor() {
                         }}
                         aria-label={`${city.name} at (${city.x},${city.y}), income ${city.income}, treasury ${city.treasury}`}
                         aria-pressed={isSelected}
-                        title={`${city.name}: income ${city.income}, treasury ${city.treasury}`}
+                        title={`${city.name} (${CITY_TIER_INFO[city.tier ?? "small"].label}): base income ${city.income}, base treasury ${city.treasury}`}
                         style={{
                           left: center.x - 28,
                           top: center.y - 34,
@@ -656,7 +708,11 @@ export default function MapEditor() {
                           style={{
                             backgroundColor: "rgba(18,12,8,0.85)",
                             color: "#f4d485",
-                            border: `1px solid ${isSelected ? "#f4d485" : "#8f6f45"}`,
+                            border: `1px solid ${
+                              isSelected
+                                ? "#f4d485"
+                                : CITY_TIER_INFO[city.tier ?? "small"].accent
+                            }`,
                           }}
                         >
                           <CoinIcon size={9} />
@@ -680,6 +736,42 @@ export default function MapEditor() {
                   </p>
                 ) : (
                   <div className="mt-3 flex flex-col gap-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {CITY_TIERS.map((tier) => {
+                        const info = CITY_TIER_INFO[tier];
+                        return (
+                          <button
+                            key={tier}
+                            type="button"
+                            aria-pressed={(selectedCity.tier ?? "small") === tier}
+                            onClick={() =>
+                              updateSelectedCity({ tier })
+                            }
+                            className={cx(
+                              "ok-btn px-2 py-1 text-[10px]",
+                              (selectedCity.tier ?? "small") === tier &&
+                                "ok-btn-primary",
+                            )}
+                          >
+                            {info.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="rounded border border-[var(--ok-border)] bg-black/20 p-2 text-[10px] leading-4 text-[var(--ok-text-dim)]">
+                      {CITY_TIER_INFO[selectedCity.tier ?? "small"].description}{" "}
+                      Defense +{CITY_TIER_INFO[selectedCity.tier ?? "small"].defenseBonus}{" "}
+                      · effective income{" "}
+                      {effectiveCityIncome(
+                        selectedCity.income,
+                        selectedCity.tier ?? "small",
+                      )}{" "}
+                      · effective treasury{" "}
+                      {effectiveCityTreasury(
+                        selectedCity.treasury,
+                        selectedCity.tier ?? "small",
+                      )}
+                    </p>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <Field label="City name" htmlFor="editor-city-name">
                         <input
@@ -697,7 +789,7 @@ export default function MapEditor() {
                         </p>
                       </Field>
                       <Field
-                        label="Income (5-20)"
+                        label="Base income (5-20)"
                         htmlFor="editor-city-income"
                       >
                         <input
@@ -715,7 +807,7 @@ export default function MapEditor() {
                         />
                       </Field>
                       <Field
-                        label="Initial treasury (0-100)"
+                        label="Base treasury (0-100)"
                         htmlFor="editor-city-treasury"
                       >
                         <input

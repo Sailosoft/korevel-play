@@ -434,6 +434,8 @@ export default function GameView({ session }: { session: GameSession }) {
             onUnitClick={handleUnitClick}
             onCityClick={handleCityClick}
             onCaravanClick={handleCaravanClick}
+            attackAnimation={session.lastAttack}
+            moveAnimation={session.lastMove}
           />
           <p className="ok-board-legend flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
             <span>
@@ -447,6 +449,10 @@ Reachable hex
             <span>
               <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm border border-[#f4d485] bg-[rgba(244,212,133,0.3)] align-middle" />
               Selected · dotted line previews the path
+            </span>
+            <span>
+              <span className="mr-1 inline-block h-2.5 w-3.5 rounded-sm border-2 border-[#d6a948] bg-transparent align-middle" />
+              Colored outline = faction territory (cities and nearby units)
             </span>
           </p>
         </div>

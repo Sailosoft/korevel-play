@@ -1,6 +1,11 @@
 import { BUILTIN_UNITS, hasTrait } from "../data/units";
 import { cloneMap } from "../data/maps";
 import { terrainMoveCost } from "../data/terrain";
+import {
+  effectiveCityIncome,
+  effectiveCityTreasury,
+  getCityTierInfo,
+} from "../data/cities";
 import { attackProbabilities, computeAttackMultipliers, resolveAttackRolls } from "./combat";
 import {
   CARAVAN_DEFENSE,
@@ -75,36 +80,57 @@ export function suggestStartingCities(
 ): string[] {
   if (map.cities.length === 0 || count <= 0) return [];
   const center = { x: (map.width - 1) / 2, y: (map.height - 1) / 2 };
-  const sorted = [...map.cities].sort((a, b) => a.id.localeCompare(b.id));
-  let first = sorted[0];
-  let firstDist = Infinity;
-  for (const city of sorted) {
-    const d = Math.abs(city.x - center.x) + Math.abs(city.y - center.y);
-    if (d < firstDist - 1e-9) {
-      firstDist = d;
-      first = city;
+  const targetCount = Math.min(count, map.cities.length);
+  const chosen: typeof map.cities = [];
+  const tiers: Array<"capital" | "large" | "small"> = [
+    "capital",
+    "large",
+    "small",
+  ];
+  for (const tier of tiers) {
+    const pool = map.cities
+      .filter((city) => (city.tier ?? "small") === tier)
+      .sort((a, b) => a.id.localeCompare(b.id));
+    if (chosen.length === 0) {
+      let first = pool[0];
+      let firstDist = Infinity;
+      for (const city of pool) {
+        const d = Math.abs(city.x - center.x) + Math.abs(city.y - center.y);
+        if (d < firstDist - 1e-9) {
+          firstDist = d;
+          first = city;
+        }
+      }
+      if (first) chosen.push(first);
     }
+    while (chosen.length < targetCount) {
+      let best: (typeof map.cities)[number] | null = null;
+      let bestDistance = -1;
+      for (const city of pool) {
+        if (chosen.some((c) => c.id === city.id)) continue;
+        let nearest = Infinity;
+        for (const pick of chosen) {
+          nearest = Math.min(nearest, hexDistance(city, pick));
+        }
+        if (
+          nearest > bestDistance + 1e-9 ||
+          (Math.abs(nearest - bestDistance) <= 1e-9 &&
+            best &&
+            city.id < best.id)
+        ) {
+          best = city;
+          bestDistance = nearest;
+        }
+      }
+      if (!best) break;
+      chosen.push(best);
+    }
+    if (chosen.length >= targetCount) break;
   }
-  const chosen: typeof map.cities = [first];
-  while (chosen.length < Math.min(count, sorted.length)) {
-    let best: (typeof map.cities)[number] | null = null;
-    let bestDistance = -1;
-    for (const city of sorted) {
-      if (chosen.some((c) => c.id === city.id)) continue;
-      let nearest = Infinity;
-      for (const pick of chosen) {
-        nearest = Math.min(nearest, hexDistance(city, pick));
-      }
-      if (
-        nearest > bestDistance + 1e-9 ||
-        (Math.abs(nearest - bestDistance) <= 1e-9 && best && city.id < best.id)
-      ) {
-        best = city;
-        bestDistance = nearest;
-      }
-    }
-    if (!best) break;
-    chosen.push(best);
+  // Fallback for maps with missing/unknown tiers.
+  for (const city of map.cities) {
+    if (chosen.length >= targetCount) break;
+    if (!chosen.some((c) => c.id === city.id)) chosen.push(city);
   }
   return chosen.map((city) => city.id);
 }
@@ -215,7 +241,6 @@ export function validateGameSetup(snapshot: GameSetupSnapshot): string[] {
   const cityIds = snapshot.map.cities.map((city) => city.id);
   const startingCities: string[] = [];
   const teamCounts: Record<string, number> = {};
-  let hasHuman = false;
   for (const slot of snapshot.slots) {
     const faction = snapshot.factions[slot.factionId];
     if (!faction) {
@@ -225,7 +250,6 @@ export function validateGameSetup(snapshot: GameSetupSnapshot): string[] {
     if (slot.controller !== "human" && slot.controller !== "ai") {
       errors.push(`${faction.name} has an invalid controller.`);
     }
-    if (slot.controller === "human") hasHuman = true;
     if (!cityIds.includes(slot.startingCityId)) {
       errors.push(`${faction.name}'s starting city does not exist on the map.`);
     } else {
@@ -250,9 +274,6 @@ export function validateGameSetup(snapshot: GameSetupSnapshot): string[] {
         errors.push(`${faction.name} references unknown unit "${unitId}".`);
       }
     }
-  }
-  if (!hasHuman) {
-    errors.push("At least one slot must be controlled by a Human.");
   }
   const teamIds = Object.keys(teamCounts);
   if (teamIds.length < 2) {
@@ -327,14 +348,16 @@ export function createGame(snapshot: GameSetupSnapshot): GameState {
 
   for (const cityDef of snapshot.map.cities) {
     const owner = startingByCity[cityDef.id] ?? null;
+    const tier = cityDef.tier ?? "small";
     state.cities.push({
       id: cityDef.id,
       name: cityDef.name,
       x: cityDef.x,
       y: cityDef.y,
+      tier,
       ownerFactionId: owner,
-      treasury: cityDef.treasury,
-      income: cityDef.income,
+      treasury: effectiveCityTreasury(cityDef.treasury, tier),
+      income: effectiveCityIncome(cityDef.income, tier),
       productionUsed: false,
       priorityFactionId: mode === "priority-city" ? owner : null,
     });
@@ -556,6 +579,17 @@ function applyMove(
   }
 
   const from: Coord = { x: unit.x, y: unit.y };
+  const path: Coord[] = [];
+  let cursor = targetIdx;
+  let guard = 0;
+  while (cursor !== -1 && guard < map.width * map.height + 2) {
+    path.push({ x: cursor % map.width, y: Math.floor(cursor / map.width) });
+    if (cursor === dijkstra.originIndex) break;
+    cursor = dijkstra.parents[cursor];
+    guard += 1;
+  }
+  path.reverse();
+
   unit.x = to.x;
   unit.y = to.y;
   unit.hasMoved = true;
@@ -572,6 +606,7 @@ function applyMove(
     unitId: unit.id,
     from,
     to: { ...to },
+    path,
     captureCityId: stopInfo.captureCityId,
   });
   return null;
@@ -709,6 +744,10 @@ function buildAttackBreakdown(
 ) {
   const attackerTerrain = terrainAtCell(state, attacker.x, attacker.y);
   const targetTerrain = terrainAtCell(state, target.x, target.y);
+  const targetCity = cityAt(state, target.x, target.y);
+  const targetTierInfo = targetCity
+    ? getCityTierInfo(targetCity.tier)
+    : null;
   const surroundBonus = target.isCaravan
     ? 0
     : getSurroundBonus(
@@ -731,7 +770,9 @@ function buildAttackBreakdown(
     {
       def: target.defense,
       onHighland: targetTerrain === "highland",
-      onCity: Boolean(cityAt(state, target.x, target.y)),
+      onCity: Boolean(targetCity),
+      cityDefenseBonus: targetTierInfo?.defenseBonus ?? 0,
+      cityLabel: targetTierInfo?.label.toLowerCase(),
     },
   );
 }
@@ -762,6 +803,10 @@ function applyAttack(
     return "Target is out of range.";
   }
 
+  const attackerOrigin = { x: attacker.x, y: attacker.y };
+  const targetOrigin = { x: targetInfo.x, y: targetInfo.y };
+  const targetUnitBefore =
+    command.target.kind === "unit" ? unitById(state, command.target.id) : null;
   const breakdown = buildAttackBreakdown(state, attacker, def, targetInfo);
   const attackerRoll = rollD6(state.rngState);
   state.rngState = attackerRoll.state;
@@ -850,6 +895,13 @@ function applyAttack(
     type: "attack",
     attackerId: attacker.id,
     target: command.target,
+    attackerPos: attackerOrigin,
+    targetPos: targetOrigin,
+    attackerDefId: def.id,
+    attackerFactionId: attacker.factionId,
+    targetFactionId: targetInfo.factionId,
+    targetDefId: targetUnitBefore ? targetUnitBefore.defId : null,
+    targetIsCaravan: command.target.kind === "caravan",
     attackerDie: attackerRoll.die,
     defenderDie: defenderRoll.die,
     attackMult: breakdown.attackMult,
@@ -1284,9 +1336,12 @@ export function getCitySummary(
     ? state.setup.factions[city.ownerFactionId]
     : null;
   const garrison = unitAt(state, city.x, city.y);
+  const tier = city.tier ?? "small";
   return {
     cityId: city.id,
     name: city.name,
+    tier,
+    defenseBonus: getCityTierInfo(tier).defenseBonus,
     ownerFactionId: city.ownerFactionId,
     ownerName: owner?.name ?? "Neutral",
     treasury: city.treasury,

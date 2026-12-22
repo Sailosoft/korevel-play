@@ -96,8 +96,8 @@ describe("caravan dispatch and route preview", () => {
     let state = makeHighwayGame();
     const route = getCaravanRoute(state, "alpha", "c1", "c2");
     expect(route).not.toBeNull();
-    expect(route!.cost).toBe(4);
-    expect(route!.estimatedTurns).toBe(1);
+    expect(route!.cost).toBe(8);
+    expect(route!.estimatedTurns).toBe(2);
     expect(route!.path.length).toBe(5);
 
     const invalidDestination = applyCommand(state, {
@@ -144,7 +144,7 @@ describe("caravan dispatch and route preview", () => {
       amount: 10,
     });
     state = result.state;
-    expect(cityState(state, "c1").treasury).toBe(20);
+    expect(cityState(state, "c1").treasury).toBe(25);
     expect(cityState(state, "c1").productionUsed).toBe(true);
     expect(state.caravans).toHaveLength(1);
     expect(state.caravans[0]).toMatchObject({
@@ -170,7 +170,7 @@ describe("caravan dispatch and route preview", () => {
 });
 
 describe("caravan travel and delivery", () => {
-  test("delivers cargo at end of turn and credits the destination treasury", () => {
+  test("delivers cargo on arrival and credits the destination treasury", () => {
     let state = makeHighwayGame();
     cityState(state, "c2").treasury = 5;
     const result = mustApply(state, {
@@ -181,11 +181,17 @@ describe("caravan travel and delivery", () => {
       amount: 10,
     });
     state = result.state;
+    // Roads do not exceed movement speed: 8 cost means two turns for speed 4.
+    state = mustApply(state, { type: "endTurn", factionId: "alpha" }).state;
+    expect(state.caravans).toHaveLength(1);
+    expect(state.caravans[0]).toMatchObject({ x: 3, y: 1, cargo: 10 });
+    expect(cityState(state, "c2").treasury).toBe(5);
+    state = mustApply(state, { type: "endTurn", factionId: "beta" }).state;
     const ended = mustApply(state, { type: "endTurn", factionId: "alpha" });
     state = ended.state;
     expect(state.caravans).toHaveLength(0);
-    expect(cityState(state, "c2").treasury).toBe(15);
-    expect(cityState(state, "c1").treasury).toBe(20);
+    expect(cityState(state, "c2").treasury).toBe(30);
+    expect(cityState(state, "c1").treasury).toBe(40);
     expect(state.stats.caravansDelivered.alpha).toBe(1);
     expect(state.stats.goldDelivered.alpha).toBe(10);
     expect(ended.events.some((e) => e.type === "caravanDelivered")).toBe(true);
@@ -222,8 +228,8 @@ describe("caravan travel and delivery", () => {
     });
     reassignCity(state, "c2", "alpha");
     const preview = getCaravanRoute(state, "alpha", "c1", "c2")!;
-    expect(preview.cost).toBe(5);
-    expect(preview.estimatedTurns).toBe(2);
+    expect(preview.cost).toBe(10);
+    expect(preview.estimatedTurns).toBe(3);
     state = mustApply(state, {
       type: "dispatchCaravan",
       factionId: "alpha",
@@ -233,13 +239,23 @@ describe("caravan travel and delivery", () => {
     }).state;
     state = mustApply(state, { type: "endTurn", factionId: "alpha" }).state;
     expect(state.caravans).toHaveLength(1);
-    expect(state.caravans[0]).toMatchObject({ x: 5, y: 2, cargo: 10 });
+    expect(state.caravans[0]).toMatchObject({
+      x: preview.path[2].x,
+      y: preview.path[2].y,
+      cargo: 10,
+    });
     expect(cityState(state, "c2").treasury).toBe(0);
     state = mustApply(state, { type: "endTurn", factionId: "beta" }).state;
-    expect(cityState(state, "c2").treasury).toBe(10); // city income on alpha's turn start
+    state = mustApply(state, { type: "endTurn", factionId: "alpha" }).state;
+    expect(state.caravans).toHaveLength(1);
+    expect(state.caravans[0]).toMatchObject({
+      x: preview.path[4].x,
+      y: preview.path[4].y,
+    });
+    state = mustApply(state, { type: "endTurn", factionId: "beta" }).state;
     state = mustApply(state, { type: "endTurn", factionId: "alpha" }).state;
     expect(state.caravans).toHaveLength(0);
-    expect(cityState(state, "c2").treasury).toBe(20);
+    expect(cityState(state, "c2").treasury).toBe(40);
   });
 
   test("waits when the route is temporarily blocked", () => {
@@ -325,7 +341,7 @@ describe("caravan rerouting and loss", () => {
     const ended = mustApply(state, { type: "endTurn", factionId: "alpha" });
     state = ended.state;
     expect(state.caravans).toHaveLength(0);
-    expect(cityState(state, "c1").treasury).toBe(30);
+    expect(cityState(state, "c1").treasury).toBe(35);
     expect(ended.events.some((e) => e.type === "caravanRerouted")).toBe(true);
     expect(state.log.some((entry) => entry.text.includes("retargeted"))).toBe(true);
     expect(state.stats.goldDelivered.alpha).toBe(10);

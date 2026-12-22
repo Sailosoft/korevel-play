@@ -24,8 +24,9 @@ export const TERRAIN_INFO: Record<TerrainType, TerrainInfo> = {
   road: {
     type: "road",
     label: "Road",
-    moveCost: 1,
-    description: "Fast travel. Roads only affect movement.",
+    moveCost: 2,
+    description:
+      "Open traveled ground. Roads neither slow units nor grant extra movement beyond plains.",
     defenseBonus: 0,
     rangedAttackBonus: 0,
     color: "#c9b98f",

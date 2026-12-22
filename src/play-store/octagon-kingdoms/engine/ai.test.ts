@@ -277,7 +277,7 @@ describe("AI city economy", () => {
       expect(command!.unitDefId).toBe("foot-guard");
     }
     const applied = mustApply(state, command!);
-    expect(cityState(applied.state, "c1").treasury).toBe(70);
+    expect(cityState(applied.state, "c1").treasury).toBe(75);
     expect(cityState(applied.state, "c2").treasury).toBe(5);
   });
 
@@ -313,6 +313,126 @@ describe("AI city economy", () => {
     const applied = mustApply(state, command!);
     expect(cityState(applied.state, "c1").productionUsed).toBe(true);
     expect(applied.state.caravans).toHaveLength(1);
+  });
+});
+
+describe("AI city defense priority", () => {
+  test("buys the highest-defense defender for an undefended city under threat", () => {
+    const map = makeOpenMap(8, 8, [
+      { id: "c1", x: 1, y: 1, tier: "capital" },
+      { id: "c2", x: 5, y: 1, tier: "large" },
+      { id: "c3", x: 7, y: 7, tier: "capital" },
+    ]);
+    const bulwark = makeUnit("bulwark", {
+      name: "Bulwark",
+      atk: 1,
+      def: 6,
+      life: 3,
+      speed: 3,
+      range: 1,
+      cost: 15,
+    });
+    const alpha = makeFaction(
+      "alpha",
+      ["levy", "spearman", "knight", "foot-guard", "bulwark"],
+      { name: "Alpha" },
+    );
+    const beta = makeFaction("beta", ["levy"], { name: "Beta" });
+    const state = createGame(
+      makeSetup({
+        map,
+        slots: [
+          { faction: alpha, controller: "ai", teamId: "team-1", startingCityId: "c1" },
+          { faction: beta, controller: "human", teamId: "team-2", startingCityId: "c3" },
+        ],
+        unitDefs: [bulwark],
+      }),
+    );
+    const c2 = cityState(state, "c2");
+    c2.ownerFactionId = "alpha";
+    c2.productionUsed = false;
+    c2.treasury = 100;
+    const alphaUnit = state.units.find((u) => u.factionId === "alpha")!;
+    const betaUnit = state.units.find((u) => u.factionId === "beta")!;
+    alphaUnit.x = 5;
+    alphaUnit.y = 4;
+    betaUnit.x = 5;
+    betaUnit.y = 3;
+
+    const command = nextAiCommand(state, "alpha");
+    expect(command).not.toBeNull();
+    expect(command!.type).toBe("recruit");
+    if (command!.type === "recruit") {
+      expect(command!.cityId).toBe("c2");
+      expect(command!.unitDefId).toBe("bulwark");
+    }
+    const applied = mustApply(state, command!);
+    expect(cityState(applied.state, "c2").treasury).toBe(85);
+    expect(cityState(applied.state, "c2").productionUsed).toBe(true);
+  });
+
+  test("holds a threatened garrison when no replacement defender is affordable", () => {
+    const map = makeOpenMap(8, 8, [
+      { id: "c1", x: 1, y: 1 },
+      { id: "c2", x: 6, y: 6 },
+    ]);
+    const alpha = makeFaction("alpha", ["levy"], { name: "Alpha" });
+    const beta = makeFaction("beta", ["levy"], { name: "Beta" });
+    const state = makeGame({
+      map,
+      slots: [
+        { faction: alpha, controller: "ai", teamId: "team-1", startingCityId: "c1" },
+        { faction: beta, controller: "human", teamId: "team-2", startingCityId: "c2" },
+      ],
+    });
+    const alphaUnit = state.units.find((u) => u.factionId === "alpha")!;
+    const betaUnit = state.units.find((u) => u.factionId === "beta")!;
+    betaUnit.x = 3;
+    betaUnit.y = 2;
+    cityState(state, "c1").treasury = 0;
+
+    const command = nextAiCommand(state, "alpha");
+    expect(command).not.toBeNull();
+    expect(command!.type).not.toBe("move");
+    const applied = mustApply(state, command!);
+    expect(
+      applied.state.units.find((u) => u.id === alphaUnit.id),
+    ).toMatchObject({ x: 1, y: 1 });
+  });
+
+  test("moves a unit to reinforce an undefended city when no defender is affordable", () => {
+    const map = makeOpenMap(8, 8, [
+      { id: "c1", x: 1, y: 1 },
+      { id: "c2", x: 5, y: 5 },
+      { id: "c3", x: 7, y: 7 },
+    ]);
+    const alpha = makeFaction("alpha", ["levy"], { name: "Alpha" });
+    const beta = makeFaction("beta", ["levy"], { name: "Beta" });
+    const state = makeGame({
+      map,
+      slots: [
+        { faction: alpha, controller: "ai", teamId: "team-1", startingCityId: "c1" },
+        { faction: beta, controller: "human", teamId: "team-2", startingCityId: "c3" },
+      ],
+    });
+    const c2 = cityState(state, "c2");
+    c2.ownerFactionId = "alpha";
+    c2.treasury = 0;
+    c2.productionUsed = false;
+    const alphaUnit = state.units.find((u) => u.factionId === "alpha")!;
+    const betaUnit = state.units.find((u) => u.factionId === "beta")!;
+    betaUnit.x = 5;
+    betaUnit.y = 3;
+
+    const command = nextAiCommand(state, "alpha");
+    expect(command).not.toBeNull();
+    expect(command!.type).toBe("move");
+    if (command!.type === "move") {
+      expect(hexDistance(command!.to, c2)).toBeLessThan(
+        hexDistance({ x: alphaUnit.x, y: alphaUnit.y }, c2),
+      );
+    }
+    mustApply(state, command!);
   });
 });
 
@@ -383,7 +503,7 @@ describe("AI turn loop", () => {
         map,
         slots: [
           { faction: alpha, controller: "ai", teamId: "team-1", startingCityId: "c1" },
-          { faction: beta, controller: "human", teamId: "team-2", startingCityId: "c2" },
+          { faction: beta, controller: "ai", teamId: "team-2", startingCityId: "c2" },
         ],
         unitDefs: [blitz, glass],
       }),

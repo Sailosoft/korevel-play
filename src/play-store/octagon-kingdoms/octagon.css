@@ -856,6 +856,311 @@ input[type="range"] {
   animation: ok-pulse 1.1s ease-in-out infinite;
 }
 
+/* ---------------------------------------------------------------------- */
+/* Combat animations                                                       */
+/* ---------------------------------------------------------------------- */
+
+.ok-move-fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 36;
+  pointer-events: none;
+}
+
+.ok-move-clone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.ok-move-clone-body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid var(--ok-gold);
+  background:
+    radial-gradient(circle at 35% 28%, rgba(255, 235, 190, 0.18), transparent 55%),
+    linear-gradient(180deg, rgba(42, 29, 18, 0.95), rgba(13, 9, 6, 0.96));
+  box-shadow:
+    0 0 0 2px rgba(244, 212, 133, 0.35),
+    0 8px 16px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 232, 180, 0.15);
+}
+
+.ok-move-life-pips {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.78);
+  transform: translateX(-50%);
+}
+
+.ok-move-life-pip {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+
+.ok-attack-fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.ok-attack-lunge {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  margin-top: -23px;
+  animation: ok-lunge 0.8s cubic-bezier(0.3, 0.05, 0.3, 1) both;
+}
+
+.ok-attack-lunge-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 2px solid var(--ok-gold);
+  background:
+    radial-gradient(circle at 35% 28%, rgba(255, 235, 190, 0.22), transparent 55%),
+    linear-gradient(180deg, rgba(42, 29, 18, 0.96), rgba(13, 9, 6, 0.97));
+  box-shadow:
+    0 0 0 2px rgba(244, 212, 133, 0.5),
+    0 0 16px rgba(244, 212, 133, 0.5),
+    0 4px 10px rgba(0, 0, 0, 0.6);
+}
+
+.ok-attack-slash {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  animation: ok-slash 0.72s ease-out both;
+}
+
+.ok-attack-slash path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ok-attack-slash-main {
+  stroke: #fff3cd;
+  stroke-width: 7;
+  filter: drop-shadow(0 0 6px rgba(255, 220, 140, 0.95));
+}
+
+.ok-attack-slash-sub {
+  stroke: #f0b44c;
+  stroke-width: 4;
+  opacity: 0.85;
+}
+
+.ok-attack-defended .ok-attack-slash-main {
+  stroke: #cfe9ff;
+  filter: drop-shadow(0 0 7px rgba(150, 210, 255, 0.95));
+}
+
+.ok-attack-defended .ok-attack-slash-sub {
+  stroke: #7db8ff;
+}
+
+.ok-attack-impact {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 245, 210, 0.95) 0%,
+    rgba(255, 170, 80, 0.82) 32%,
+    rgba(200, 60, 40, 0.35) 58%,
+    transparent 72%
+  );
+  animation: ok-impact 0.78s ease-out both;
+}
+
+.ok-attack-impact-tie {
+  background: radial-gradient(
+    circle,
+    rgba(255, 235, 170, 0.95) 0%,
+    rgba(230, 170, 70, 0.78) 35%,
+    rgba(120, 60, 30, 0.38) 60%,
+    transparent 74%
+  );
+}
+
+.ok-attack-shield {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  color: #cfe9ff;
+  filter: drop-shadow(0 0 10px rgba(140, 205, 255, 0.95));
+  animation: ok-shield-flash 0.85s ease-out both;
+}
+
+.ok-attack-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0.35rem 0.6rem;
+  border-radius: 4px;
+  border: 1px solid #ff9a8a;
+  background: linear-gradient(
+    180deg,
+    rgba(34, 23, 14, 0.96),
+    rgba(14, 10, 7, 0.96)
+  );
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.55),
+    0 0 14px rgba(255, 160, 120, 0.2);
+  text-align: center;
+  white-space: nowrap;
+  animation: ok-float-up 1.2s ease-out both;
+}
+
+.ok-attack-label-title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ffe0a8;
+}
+
+.ok-attack-defended .ok-attack-label-title {
+  color: #d8eeff;
+}
+
+.ok-attack-label-dice {
+  font-family: ui-monospace, "Cascadia Mono", monospace;
+  font-size: 0.58rem;
+  color: #d8c9ad;
+}
+
+.ok-attack-label-result {
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: #ffb3a8;
+}
+
+@keyframes ok-lunge {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.8) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  40% {
+    transform: translate(calc(var(--ok-dx) * 0.68), calc(var(--ok-dy) * 0.68))
+      scale(1.18) rotate(-10deg);
+  }
+  56% {
+    transform: translate(calc(var(--ok-dx) * 0.74), calc(var(--ok-dy) * 0.74))
+      scale(1.2) rotate(10deg);
+  }
+  76% {
+    transform: translate(calc(var(--ok-dx) * 0.52), calc(var(--ok-dy) * 0.52))
+      scale(1.04) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.9) rotate(0deg);
+  }
+}
+
+@keyframes ok-slash {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--ok-angle)) scale(0.45);
+  }
+  28% {
+    opacity: 1;
+  }
+  58% {
+    opacity: 1;
+    transform: rotate(var(--ok-angle)) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--ok-angle)) scale(1.28);
+  }
+}
+
+@keyframes ok-impact {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes ok-shield-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-12deg);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.18) rotate(4deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes ok-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 12px) scale(0.92);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -26px) scale(1.04);
+  }
+}
+
 @keyframes ok-pulse {
   0%,
   100% {

@@ -15,13 +15,16 @@ import {
   HEX_RADIUS,
   HEX_WIDTH,
 } from "../../engine/hex";
+import { computeTerritoryControl } from "../../engine/territory";
 import type {
   CaravanState,
   Coord,
   GameState,
   ReachableTile,
 } from "../../engine/types";
+import AttackAnimation, { type AttackFxEvent } from "./AttackAnimation";
 import BoardViewport from "./BoardViewport";
+import MoveAnimation, { type MoveFxEvent } from "./MoveAnimation";
 import CaravanToken from "./CaravanToken";
 import CityBadge from "./CityBadge";
 import MapSurface from "./MapSurface";
@@ -41,6 +44,8 @@ export interface BoardProps {
   onUnitClick?: (unitId: string) => void;
   onCityClick?: (cityId: string) => void;
   onCaravanClick?: (caravanId: string) => void;
+  attackAnimation?: { seq: number; event: AttackFxEvent } | null;
+  moveAnimation?: { seq: number; event: MoveFxEvent } | null;
 }
 
 function describeCell(state: GameState, x: number, y: number): string {
@@ -81,6 +86,8 @@ export default function Board({
   onUnitClick,
   onCityClick,
   onCaravanClick,
+  attackAnimation = null,
+  moveAnimation = null,
 }: BoardProps) {
   const map = state.setup.map;
   const width = map.width;
@@ -103,6 +110,18 @@ export default function Board({
     });
   }, [state.caravans]);
 
+  const territoryControl = useMemo(
+    () => computeTerritoryControl(state),
+    [state],
+  );
+  const factionColors = useMemo(() => {
+    const colors: Record<string, string> = {};
+    for (const [id, faction] of Object.entries(state.setup.factions)) {
+      colors[id] = faction.color;
+    }
+    return colors;
+  }, [state.setup.factions]);
+
   const rowUnits = state.units;
   const rowCities = state.cities;
 
@@ -119,6 +138,8 @@ export default function Board({
           reachableTiles={reachableTiles}
           attackTiles={attackTargets}
           path={path}
+          territoryControl={territoryControl}
+          factionColors={factionColors}
         />
         <div
           className="absolute left-0 top-0"
@@ -177,6 +198,9 @@ export default function Board({
           })}
 
           {rowUnits.map((unit) => {
+            if (moveAnimation && unit.id === moveAnimation.event.unitId) {
+              return null;
+            }
             const def = unitDefOf(state, unit);
             const faction = state.setup.factions[unit.factionId];
             const center = cellCenter(unit.x, unit.y);
@@ -219,6 +243,23 @@ export default function Board({
               />
             );
           })}
+
+          {moveAnimation ? (
+            <MoveAnimation
+              key={moveAnimation.seq}
+              seq={moveAnimation.seq}
+              state={state}
+              event={moveAnimation.event}
+            />
+          ) : null}
+
+          {attackAnimation ? (
+            <AttackAnimation
+              key={attackAnimation.seq}
+              state={state}
+              event={attackAnimation.event}
+            />
+          ) : null}
         </div>
       </div>
     </BoardViewport>

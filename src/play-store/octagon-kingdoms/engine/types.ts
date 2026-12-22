@@ -41,11 +41,14 @@ export interface FactionDef {
   isCustom?: boolean;
 }
 
+export type CityTier = "small" | "large" | "capital";
+
 export interface CityDef {
   id: string;
   name: string;
   x: number;
   y: number;
+  tier: CityTier;
   income: number;
   treasury: number;
 }
@@ -123,6 +126,7 @@ export interface CityState {
   name: string;
   x: number;
   y: number;
+  tier: CityTier;
   ownerFactionId: string | null;
   treasury: number;
   income: number;
@@ -222,11 +226,25 @@ export type GameCommand =
 export type AttackOutcome = "attacker" | "defender" | "tie";
 
 export type GameEvent =
-  | { type: "move"; unitId: string; from: Coord; to: Coord; captureCityId?: string }
+  | {
+      type: "move";
+      unitId: string;
+      from: Coord;
+      to: Coord;
+      path: Coord[];
+      captureCityId?: string;
+    }
   | {
       type: "attack";
       attackerId: string;
       target: AttackTarget;
+      attackerPos: Coord;
+      targetPos: Coord;
+      attackerDefId: string;
+      attackerFactionId: string;
+      targetFactionId: string;
+      targetDefId: string | null;
+      targetIsCaravan: boolean;
       attackerDie: number;
       defenderDie: number;
       attackMult: number;
@@ -338,6 +356,8 @@ export interface AttackableTarget {
 export interface CitySummary {
   cityId: string;
   name: string;
+  tier: CityTier;
+  defenseBonus: number;
   ownerFactionId: string | null;
   ownerName: string;
   treasury: number;

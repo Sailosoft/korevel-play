@@ -20,11 +20,14 @@ const baseOptions: RandomMapOptions = {
 };
 
 describe("preset maps", () => {
-  test("every preset validates cleanly", () => {
+  test("every preset validates cleanly and includes capitals, large cities, and towns", () => {
     for (const map of PRESET_MAPS) {
       const result = validateMap(map);
       expect(result.issues.filter((i) => i.severity === "error")).toEqual([]);
       expect(result.valid).toBe(true);
+      expect(map.cities.filter((city) => city.tier === "capital").length).toBeGreaterThanOrEqual(6);
+      expect(map.cities.some((city) => city.tier === "large")).toBe(true);
+      expect(map.cities.some((city) => city.tier === "small")).toBe(true);
     }
   });
 });
@@ -63,6 +66,13 @@ describe("map validator", () => {
       { id: "b", x: 1, y: 1 },
     ]);
     expect(validateMap(overlap).valid).toBe(false);
+
+    const badTier = makeOpenMap(6, 6, [
+      { id: "a", x: 1, y: 1 },
+      { id: "b", x: 4, y: 4 },
+    ]);
+    badTier.cities[0].tier = "mega" as never;
+    expect(validateMap(badTier).valid).toBe(false);
   });
 });
 
@@ -99,6 +109,15 @@ describe("random map generator", () => {
         expect(city.treasury).toBe(20);
       }
     }
+  });
+
+  test("assigns capital, large, and small tiers across generated maps", () => {
+    const map = generateRandomMap({ ...baseOptions, cityCount: 8, seed: 77 });
+    const counts = { capital: 0, large: 0, small: 0 };
+    for (const city of map.cities) counts[city.tier] += 1;
+    expect(counts).toEqual({ capital: 4, large: 2, small: 2 });
+    const pair = generateRandomMap({ ...baseOptions, cityCount: 2, seed: 12 });
+    expect(pair.cities.map((city) => city.tier)).toEqual(["capital", "capital"]);
   });
 
   test("clamps options and rejects nothing silently", () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ATTACK_ANIMATION_MS, MOVE_ANIMATION_MS } from "../animation";
 import { nextAiCommand } from "../engine/ai";
 import { replayCommands, validateGameState } from "../engine/codec";
 import { AI_TURN_COMMAND_CAP, applyCommand } from "../engine/rules";
@@ -35,6 +36,14 @@ export interface GameSession {
   state: GameState | null;
   commands: GameCommand[];
   lastEvents: GameEvent[];
+  lastAttack: {
+    seq: number;
+    event: Extract<GameEvent, { type: "attack" }>;
+  } | null;
+  lastMove: {
+    seq: number;
+    event: Extract<GameEvent, { type: "move" }>;
+  } | null;
   isAiTurn: boolean;
   aiThinking: boolean;
   commandError: string | null;
@@ -53,6 +62,14 @@ export function useGameSession(matchId: string | null): GameSession {
   const [state, setState] = useState<GameState | null>(null);
   const [commands, setCommands] = useState<GameCommand[]>([]);
   const [lastEvents, setLastEvents] = useState<GameEvent[]>([]);
+  const [lastAttack, setLastAttack] = useState<{
+    seq: number;
+    event: Extract<GameEvent, { type: "attack" }>;
+  } | null>(null);
+  const [lastMove, setLastMove] = useState<{
+    seq: number;
+    event: Extract<GameEvent, { type: "move" }>;
+  } | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
   const [manualSaveNote, setManualSaveNote] = useState<string | null>(null);
 
@@ -67,6 +84,10 @@ export function useGameSession(matchId: string | null): GameSession {
     key: "",
     count: 0,
   });
+  const attackSeqRef = useRef(0);
+  const attackClearTimerRef = useRef<number | null>(null);
+  const moveSeqRef = useRef(0);
+  const moveClearTimerRef = useRef<number | null>(null);
 
   const clearAutosaveTimer = useCallback(() => {
     if (autosaveTimerRef.current !== null) {
@@ -124,6 +145,48 @@ export function useGameSession(matchId: string | null): GameSession {
       setCommands(nextCommands);
       setLastEvents(result.events);
       setCommandError(null);
+
+      const attackEvent = result.events.find(
+        (event): event is Extract<GameEvent, { type: "attack" }> =>
+          event.type === "attack",
+      );
+      if (attackEvent) {
+        const seq = attackSeqRef.current + 1;
+        attackSeqRef.current = seq;
+        setLastAttack({ seq, event: attackEvent });
+        if (attackClearTimerRef.current !== null) {
+          window.clearTimeout(attackClearTimerRef.current);
+        }
+        attackClearTimerRef.current = window.setTimeout(() => {
+          attackClearTimerRef.current = null;
+          setLastAttack((previous) =>
+            previous?.seq === seq ? null : previous,
+          );
+        }, ATTACK_ANIMATION_MS);
+      }
+
+      const moveEvent = result.events.find(
+        (event): event is Extract<GameEvent, { type: "move" }> =>
+          event.type === "move",
+      );
+      if (moveEvent) {
+        const seq = moveSeqRef.current + 1;
+        moveSeqRef.current = seq;
+        setLastMove({ seq, event: moveEvent });
+        if (moveClearTimerRef.current !== null) {
+          window.clearTimeout(moveClearTimerRef.current);
+        }
+        moveClearTimerRef.current = window.setTimeout(() => {
+          moveClearTimerRef.current = null;
+          setLastMove((previous) => (previous?.seq === seq ? null : previous));
+        }, MOVE_ANIMATION_MS);
+      } else {
+        if (moveClearTimerRef.current !== null) {
+          window.clearTimeout(moveClearTimerRef.current);
+          moveClearTimerRef.current = null;
+        }
+        setLastMove((previous) => (previous === null ? previous : null));
+      }
 
       if (nextState.status === "finished") {
         clearAutosaveTimer();
@@ -248,6 +311,19 @@ export function useGameSession(matchId: string | null): GameSession {
     };
   }, [flushPending, matchId]);
 
+  useEffect(() => {
+    return () => {
+      if (attackClearTimerRef.current !== null) {
+        window.clearTimeout(attackClearTimerRef.current);
+        attackClearTimerRef.current = null;
+      }
+      if (moveClearTimerRef.current !== null) {
+        window.clearTimeout(moveClearTimerRef.current);
+        moveClearTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const sendCommand = useCallback(
     (command: GameCommand): CommandResult => {
       const current = stateRef.current;
@@ -361,6 +437,8 @@ export function useGameSession(matchId: string | null): GameSession {
     state,
     commands,
     lastEvents,
+    lastAttack,
+    lastMove,
     isAiTurn,
     aiThinking: isAiTurn,
     commandError,

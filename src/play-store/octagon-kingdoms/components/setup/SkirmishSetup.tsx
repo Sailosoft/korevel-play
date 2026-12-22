@@ -79,7 +79,10 @@ function toMapDef(record: CustomMapRecord): MapDef {
     width: record.width,
     height: record.height,
     terrain: [...record.terrain],
-    cities: record.cities.map((city) => ({ ...city })),
+    cities: record.cities.map((city) => ({
+      ...city,
+      tier: city.tier ?? "small",
+    })),
     isCustom: true,
   };
 }
@@ -94,7 +97,7 @@ function assignSlotsCities(slots: SlotDraft[], map: MapDef): SlotDraft[] {
 
 function mapSignatureOf(map: MapDef): string {
   return `${map.id}|${map.width}x${map.height}|${map.cities
-    .map((c) => c.id)
+    .map((c) => `${c.id}:${c.tier ?? "small"}`)
     .join(",")}`;
 }
 
@@ -539,9 +542,10 @@ export default function SkirmishSetup() {
                 <div>
                   <SectionTitle>Faction Slots</SectionTitle>
                   <p className="mt-1 text-[10px] text-[var(--ok-text-dim)]">
-                    {slots.length} of {Math.max(2, maxSlots)} slots · at least one
-                    Human and at least two teams required. Teammates share
-                    victory and treat each other as friendly.
+                    {slots.length} of {Math.max(2, maxSlots)} slots · at least
+                    two teams required. All-AI matches are allowed and run
+                    automatically for spectating. Teammates share victory and
+                    treat each other as friendly.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -673,9 +677,10 @@ export default function SkirmishSetup() {
 
             <p className="text-[10px] leading-4 text-[var(--ok-text-dim)]">
               Each faction starts with the cheapest unit in its roster on its
-              starting city. The starting city is its capital and starts with
-              the map&apos;s treasury and income. A match id is created so you
-              can resume or replay it.
+              starting city. Starting-city defaults prefer map Main Capitals,
+              then large cities, then small towns. City tiers set economy,
+              fortification defense, and territory radius. A match id is created
+              so you can resume or replay it.
             </p>
           </Panel>
         </div>

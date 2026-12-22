@@ -13,6 +13,7 @@ import {
   getLegalRecruitOptions,
   getReachableTiles,
   isFriendlyFaction,
+  suggestStartingCities,
 } from "./rules";
 import { cloneGameState } from "./stateUtils";
 import { cityState, makeFaction, makeGame, makeOpenMap } from "./testUtils";
@@ -54,6 +55,25 @@ function findTieSeed(attackMult: number, defenseMult: number): number {
 }
 
 describe("game creation and turn start", () => {
+  test("all-AI skirmishes are allowed", () => {
+    const map = makeOpenMap(8, 8, [
+      { id: "c1", x: 1, y: 1 },
+      { id: "c2", x: 6, y: 6 },
+    ]);
+    const alpha = makeFaction("alpha", ["levy"], { name: "Alpha" });
+    const beta = makeFaction("beta", ["levy"], { name: "Beta" });
+    const state = makeGame({
+      map,
+      slots: [
+        { faction: alpha, controller: "ai", teamId: "team-1", startingCityId: "c1" },
+        { faction: beta, controller: "ai", teamId: "team-2", startingCityId: "c2" },
+      ],
+    });
+    expect(state.status).toBe("active");
+    expect(state.activeFactionId).toBe("alpha");
+    expect(state.setup.slots.every((slot) => slot.controller === "ai")).toBe(true);
+  });
+
   test("places one cheapest starting unit per faction and collects first income", () => {
     const state = twoFactionGame();
     expect(state.units).toHaveLength(2);
@@ -63,7 +83,7 @@ describe("game creation and turn start", () => {
     expect(betaUnit.defId).toBe("levy");
     expect(alphaUnit).toMatchObject({ x: 1, y: 1, hasMoved: false, hasActed: false });
     expect(betaUnit).toMatchObject({ x: 6, y: 6, hasMoved: true, hasActed: true });
-    expect(cityState(state, "c1").treasury).toBe(30);
+    expect(cityState(state, "c1").treasury).toBe(35);
     expect(cityState(state, "c2").treasury).toBe(20);
     expect(state.activeFactionId).toBe("alpha");
     expect(state.round).toBe(1);
@@ -109,7 +129,7 @@ describe("per-city economy, production, and recruitment", () => {
       unitDefId: "spearman",
     });
     state = recruited.state;
-    expect(cityState(state, "c1").treasury).toBe(18);
+    expect(cityState(state, "c1").treasury).toBe(23);
     expect(cityState(state, "c2").treasury).toBe(beforeOpponent);
     expect(cityState(state, "c1").productionUsed).toBe(true);
     expect(state.units.filter((u) => u.factionId === "alpha")).toHaveLength(2);
@@ -148,8 +168,8 @@ describe("per-city economy, production, and recruitment", () => {
 
     // End alpha turn -> beta collects income in its own city only.
     state = mustApply(state, { type: "endTurn", factionId: "alpha" }).state;
-    expect(cityState(state, "c2").treasury).toBe(30);
-    expect(cityState(state, "c1").treasury).toBe(18);
+    expect(cityState(state, "c2").treasury).toBe(35);
+    expect(cityState(state, "c1").treasury).toBe(23);
     expect(state.activeFactionId).toBe("beta");
     expect(state.round).toBe(1);
 
@@ -157,9 +177,9 @@ describe("per-city economy, production, and recruitment", () => {
     state = mustApply(state, { type: "endTurn", factionId: "beta" }).state;
     expect(state.activeFactionId).toBe("alpha");
     expect(state.round).toBe(2);
-    expect(cityState(state, "c1").treasury).toBe(28);
+    expect(cityState(state, "c1").treasury).toBe(38);
     expect(cityState(state, "c1").productionUsed).toBe(false);
-    expect(cityState(state, "c2").treasury).toBe(30);
+    expect(cityState(state, "c2").treasury).toBe(35);
   });
 
   test("recruit requires an empty city tile and sufficient gold", () => {
@@ -274,7 +294,7 @@ describe("healing, capture, and combat", () => {
     const moved = next.units.find((u) => u.id === alphaUnit.id)!;
     expect(moved).toMatchObject({ x: 2, y: 1, hasMoved: true, hasActed: true });
     expect(result.events.some((e) => e.type === "capture")).toBe(true);
-    expect(cityState(next, "c1").treasury).toBe(30);
+    expect(cityState(next, "c1").treasury).toBe(35);
     expect(next.stats.citiesCaptured.alpha).toBe(1);
     expect(next.status).toBe("active");
   });
@@ -397,8 +417,10 @@ describe("healing, capture, and combat", () => {
     expect(summary).toMatchObject({
       cityId: "c1",
       ownerName: "Alpha",
-      treasury: 30,
-      income: 10,
+      tier: "small",
+      defenseBonus: 1,
+      treasury: 35,
+      income: 15,
       isPriority: false,
     });
     const match = buildMatchSummary(state);
@@ -555,6 +577,123 @@ describe("hexagonal movement", () => {
         (target) => target.target.kind === "unit" && target.target.id === betaUnit.id,
       ),
     ).toBe(true);
+    const moved = mustApply(state, {
+      type: "move",
+      factionId: "alpha",
+      unitId: alphaUnit.id,
+      to: { x: 4, y: 2 },
+    });
+    const moveEvent = moved.events.find((event) => event.type === "move");
+    expect(moveEvent?.type).toBe("move");
+    if (moveEvent?.type === "move") {
+      expect(moveEvent.path[0]).toEqual({ x: 3, y: 3 });
+      expect(moveEvent.path[moveEvent.path.length - 1]).toEqual({ x: 4, y: 2 });
+      expect(moveEvent.path.length).toBe(2);
+    }
+  });
+});
+
+describe("city tiers", () => {
+  test("tier economy scales income and starting treasury", () => {
+    const map = makeOpenMap(8, 8, [
+      { id: "small", x: 1, y: 1, tier: "small", income: 10, treasury: 20 },
+      { id: "large", x: 6, y: 1, tier: "large", income: 10, treasury: 20 },
+      { id: "capital", x: 4, y: 6, tier: "capital", income: 10, treasury: 20 },
+    ]);
+    const alpha = makeFaction("alpha", ["levy"], { name: "Alpha" });
+    const beta = makeFaction("beta", ["levy"], { name: "Beta" });
+    const state = makeGame({
+      map,
+      slots: [
+        { faction: alpha, controller: "human", teamId: "team-1", startingCityId: "small" },
+        { faction: beta, controller: "ai", teamId: "team-2", startingCityId: "large" },
+      ],
+    });
+    expect(cityState(state, "small")).toMatchObject({
+      tier: "small",
+      income: 15,
+      treasury: 35,
+    });
+    expect(cityState(state, "large")).toMatchObject({
+      tier: "large",
+      income: 20,
+      treasury: 25,
+    });
+    expect(cityState(state, "capital")).toMatchObject({
+      tier: "capital",
+      income: 30,
+      treasury: 30,
+    });
+  });
+
+  test("fortification bonuses apply by tier to defenders", () => {
+    const map = makeOpenMap(8, 8, [
+      { id: "small", x: 1, y: 1, tier: "small" },
+      { id: "large", x: 6, y: 1, tier: "large" },
+      { id: "capital", x: 6, y: 6, tier: "capital" },
+    ]);
+    const alpha = makeFaction("alpha", ["levy"], { name: "Alpha" });
+    const beta = makeFaction("beta", ["levy"], { name: "Beta" });
+    const state = makeGame({
+      map,
+      slots: [
+        { faction: alpha, controller: "human", teamId: "team-1", startingCityId: "small" },
+        { faction: beta, controller: "ai", teamId: "team-2", startingCityId: "large" },
+      ],
+    });
+    const alphaUnit = state.units.find((u) => u.factionId === "alpha")!;
+    const betaUnit = state.units.find((u) => u.factionId === "beta")!;
+    cityState(state, "capital").ownerFactionId = "beta";
+
+    // Small town: +1 defense.
+    betaUnit.x = 2;
+    betaUnit.y = 1;
+    const smallPreview = getAttackPreview(state, betaUnit.id, {
+      kind: "unit",
+      id: alphaUnit.id,
+    })!;
+    expect(smallPreview.breakdown.cityDefenseBonus).toBe(1);
+    expect(smallPreview.breakdown.defenseMult).toBe(2);
+
+    // Large city: +2 defense.
+    alphaUnit.x = 5;
+    alphaUnit.y = 1;
+    betaUnit.x = 6;
+    betaUnit.y = 1;
+    const largePreview = getAttackPreview(state, alphaUnit.id, {
+      kind: "unit",
+      id: betaUnit.id,
+    })!;
+    expect(largePreview.breakdown.cityDefenseBonus).toBe(2);
+    expect(largePreview.breakdown.defenseMult).toBe(3);
+    expect(largePreview.breakdown.reasons.join(" ")).toContain("large city");
+
+    // Main capital: +3 defense.
+    alphaUnit.x = 5;
+    alphaUnit.y = 6;
+    betaUnit.x = 6;
+    betaUnit.y = 6;
+    const capitalPreview = getAttackPreview(state, alphaUnit.id, {
+      kind: "unit",
+      id: betaUnit.id,
+    })!;
+    expect(capitalPreview.breakdown.cityDefenseBonus).toBe(3);
+    expect(capitalPreview.breakdown.defenseMult).toBe(4);
+    expect(capitalPreview.breakdown.reasons.join(" ")).toContain("main capital");
+  });
+
+  test("starting-city suggestions prefer capitals, then large cities, then towns", () => {
+    const map = makeOpenMap(8, 8, [
+      { id: "c1", x: 1, y: 1, tier: "capital" },
+      { id: "c2", x: 6, y: 6, tier: "capital" },
+      { id: "c3", x: 4, y: 3, tier: "large" },
+      { id: "c4", x: 1, y: 6, tier: "small" },
+    ]);
+    const two = suggestStartingCities(map, 2);
+    expect(two).toHaveLength(2);
+    expect(two.every((id) => id === "c1" || id === "c2")).toBe(true);
+    const four = suggestStartingCities(map, 4);
+    expect(four.slice(2).sort()).toEqual(["c3", "c4"]);
   });
 });
 

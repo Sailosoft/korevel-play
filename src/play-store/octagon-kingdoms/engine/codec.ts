@@ -1,3 +1,4 @@
+import { CITY_TIERS } from "../data/cities";
 import { applyCommand } from "./rules";
 import {
   GAME_STATE_VERSION,
@@ -139,9 +140,24 @@ export function validateGameState(value: unknown): DecodeResult {
       !isFiniteNumber(entry.treasury) ||
       !isFiniteNumber(entry.income) ||
       (entry.ownerFactionId !== null &&
-        typeof entry.ownerFactionId !== "string")
+        typeof entry.ownerFactionId !== "string") ||
+      (entry.tier !== undefined &&
+        !CITY_TIERS.includes(entry.tier as (typeof CITY_TIERS)[number]))
     ) {
       return fail("city entry is malformed.");
+    }
+  }
+  for (const entry of map.cities as unknown[]) {
+    if (
+      !isObject(entry) ||
+      typeof entry.id !== "string" ||
+      typeof entry.name !== "string" ||
+      !isFiniteNumber(entry.x) ||
+      !isFiniteNumber(entry.y) ||
+      (entry.tier !== undefined &&
+        !CITY_TIERS.includes(entry.tier as (typeof CITY_TIERS)[number]))
+    ) {
+      return fail("map city entry is malformed.");
     }
   }
   for (const entry of value.caravans as unknown[]) {

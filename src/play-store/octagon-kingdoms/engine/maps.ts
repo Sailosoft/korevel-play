@@ -1,7 +1,14 @@
+import { CITY_TIERS } from "../data/cities";
 import { TERRAIN_TYPES } from "../data/terrain";
-import { hexNeighborDeltas, inBounds, neighbors } from "./hex";
+import { hexDistance, hexNeighborDeltas, inBounds, neighbors } from "./hex";
 import { stepRng } from "./rng";
-import type { CityDef, Coord, MapDef, TerrainType } from "./types";
+import type {
+  CityDef,
+  CityTier,
+  Coord,
+  MapDef,
+  TerrainType,
+} from "./types";
 
 export interface MapIssue {
   severity: "error" | "warning";
@@ -80,6 +87,12 @@ export function validateMap(map: MapDef): MapValidationResult {
           error(`City "${city.name}" cannot be placed on a mountain.`);
         }
       }
+    }
+
+    if (!city.tier || !CITY_TIERS.includes(city.tier)) {
+      error(
+        `City "${city.name}" needs a tier of small, large, or capital.`,
+      );
     }
 
     if (
@@ -363,9 +376,52 @@ export function generateRandomMap(rawOptions: RandomMapOptions): MapDef {
       GENERATED_CITY_NAMES[(nameOffset + index) % GENERATED_CITY_NAMES.length],
     x: cell.x,
     y: cell.y,
+    tier: "small" as CityTier,
     income: 10,
     treasury: 20,
   }));
+
+  // Spread capitals and large cities across the map so small towns sit between
+  // major powers and create rivalry corridors.
+  const capitalCount =
+    cityCount <= 2
+      ? cityCount
+      : Math.min(6, Math.max(2, Math.floor(cityCount / 2)));
+  const remainingAfterCapitals = cityCount - capitalCount;
+  const largeCount = Math.min(
+    remainingAfterCapitals,
+    Math.floor(cityCount / 4),
+  );
+  const selectedTierIndices: number[] = [];
+  const assignFarthest = (num: number, tier: CityTier) => {
+    for (let n = 0; n < num; n += 1) {
+      let bestIndex = -1;
+      let bestDistance = -1;
+      for (let i = 0; i < cities.length; i += 1) {
+        if (selectedTierIndices.includes(i)) continue;
+        let nearest = Infinity;
+        if (selectedTierIndices.length === 0) {
+          nearest = i === 0 ? 1 : 0;
+        } else {
+          for (const selectedIndex of selectedTierIndices) {
+            nearest = Math.min(
+              nearest,
+              hexDistance(cities[i], cities[selectedIndex]),
+            );
+          }
+        }
+        if (nearest > bestDistance + 1e-9) {
+          bestDistance = nearest;
+          bestIndex = i;
+        }
+      }
+      if (bestIndex < 0) break;
+      selectedTierIndices.push(bestIndex);
+      cities[bestIndex].tier = tier;
+    }
+  };
+  assignFarthest(capitalCount, "capital");
+  assignFarthest(largeCount, "large");
 
   // 2. Mountain ridges with gaps, scattered mountains, highland blobs.
   const setTerrain = (x: number, y: number, type: TerrainType) => {

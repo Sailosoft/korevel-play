@@ -1,5 +1,6 @@
 "use client";
 
+import { getCityTierInfo } from "../../data/cities";
 import type { FactionDef, MapDef, UnitDef } from "../../engine/types";
 import type { Controller } from "../../engine/types";
 import UnitModel from "../board/UnitModel";
@@ -158,7 +159,8 @@ export default function FactionSlotEditor({
                 value={city.id}
                 disabled={otherUsed.includes(city.id)}
               >
-                {city.name} ({city.x},{city.y})
+                {city.name} ({city.x},{city.y}) ·{" "}
+                {getCityTierInfo(city.tier ?? "small").label}
                 {otherUsed.includes(city.id) ? " — used" : ""}
               </option>
             ))}

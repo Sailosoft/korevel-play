@@ -19,6 +19,9 @@ export interface DefenderProfile {
   def: number;
   onHighland: boolean;
   onCity: boolean;
+  /** Fortification bonus from the city tier; defaults to 1 when omitted. */
+  cityDefenseBonus?: number;
+  cityLabel?: string;
 }
 
 /**
@@ -72,8 +75,12 @@ export function computeAttackMultipliers(
   }
   let cityDefenseBonus = 0;
   if (defender.onCity) {
-    cityDefenseBonus = 1;
-    reasons.push("Defender in a city: +1 defense");
+    cityDefenseBonus = Math.max(0, defender.cityDefenseBonus ?? 1);
+    if (cityDefenseBonus > 0) {
+      reasons.push(
+        `Defender in ${defender.cityLabel ?? "a city"}: +${cityDefenseBonus} defense`,
+      );
+    }
   }
   const rawDefense = defender.def + highlandDefenseBonus + cityDefenseBonus;
   const defenseMult = Math.max(1, rawDefense);

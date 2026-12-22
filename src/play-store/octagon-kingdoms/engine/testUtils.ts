@@ -39,6 +39,7 @@ export function makeOpenMap(
       name: city.name ?? `City ${index + 1}`,
       x: city.x,
       y: city.y,
+      tier: city.tier ?? "small",
       income: city.income ?? 10,
       treasury: city.treasury ?? 20,
     })),
